@@ -1,0 +1,42 @@
+# from your project folder
+cat > Jenkinsfile <<'EOF'
+pipeline {
+  agent any
+  environment {
+    IMAGE = "myapp"                         // change this
+    REGISTRY_CREDENTIALS = 'dockerhub-creds'
+  }
+  stages {
+    stage('Build') {
+      steps {
+        sh 'docker --version || true'
+        sh "docker build -t ${IMAGE}:${BUILD_NUMBER} ."
+      }
+    }
+    stage('Push') {
+      steps {
+        withCredentials([usernamePassword(credentialsId: "${REGISTRY_CREDENTIALS}", usernameVariable: 'DOCKER_USER', passwordVariable: 'DOCKER_PASS')]) {
+          sh 'echo "$DOCKER_PASS" | docker login -u "$DOCKER_USER" --password-stdin'
+          sh "docker tag ${IMAGE}:${BUILD_NUMBER} $DOCKER_USER/${IMAGE}:${BUILD_NUMBER}"
+          sh "docker push $DOCKER_USER/${IMAGE}:${BUILD_NUMBER}"
+        }
+      }
+    }
+    stage('Deploy (optional)') {
+      steps {
+        sh 'docker rm -f webapp || true'
+        sh "docker run -d --name webapp -p 8080:80 $DOCKER_USER/${IMAGE}:${BUILD_NUMBER}"
+      }
+    }
+  }
+  post {
+    always {
+      sh 'docker image ls | head -n 20'
+    }
+  }
+}
+EOF
+
+git add Jenkinsfile
+git commit -m "Add Jenkinsfile for CI/CD"
+git push origin main
